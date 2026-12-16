@@ -8,14 +8,45 @@ import { useShop } from "../Store.jsx";
 import { PageTitle, Empty, Field, ErrorMessage } from "../components";
 
 const shippingCost = 3990;
+const REGIONS_API = "https://micodigopostal.fun/v1/regions";
+
+function readCheckoutDraft() {
+  try {
+    return JSON.parse(sessionStorage.getItem("levelup_checkout_draft") || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function normalizeRegions(payload) {
+  const source = Array.isArray(payload) ? payload : payload?.regions;
+  if (!Array.isArray(source)) return [];
+
+  return source
+    .map((region) => ({
+      codigo: String(region.id ?? region.code ?? ""),
+      nombre: region.name ?? region.nombre ?? "",
+      comunas: (region.communes ?? region.comunas ?? [])
+        .map((commune) => ({
+          codigo: String(commune.id ?? commune.code ?? commune.name ?? ""),
+          nombre: commune.name ?? commune.nombre ?? "",
+        }))
+        .filter((commune) => commune.codigo && commune.nombre),
+    }))
+    .filter((region) => region.codigo && region.nombre);
+}
 
 export function Checkout() {
   const { user, setNotice, cartId } = useShop();
   const navigate = useNavigate();
-  const [delivery, setDelivery] = useState("retiro");
+  const [draft] = useState(readCheckoutDraft);
+  const [delivery, setDelivery] = useState(draft.delivery || "retiro");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [regions, setRegions] = useState([]);
+  const [communes, setCommunes] = useState([]);
+  const [selectedRegion, setSelectedRegion] = useState(draft.region || "");
   const [result, setResult] = useState({
     key: "",
     products: [],
@@ -36,6 +67,22 @@ export function Checkout() {
   }, 0);
   const shipping =
     delivery === "retiro" || subtotal >= 50000 ? 0 : shippingCost;
+
+  useEffect(() => {
+    fetch(REGIONS_API)
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((payload) => {
+        const normalized = normalizeRegions(payload);
+        if (!normalized.length) throw new Error("La API no devolvió regiones");
+        setRegions(normalized);
+      })
+      .catch(() => setRegions([]));
+  }, []);
+
+  useEffect(() => {
+    const region = regions.find((item) => item.codigo === selectedRegion);
+    setCommunes(region?.comunas ?? []);
+  }, [regions, selectedRegion]);
 
   useEffect(() => {
     if (!hasLines) return undefined;
@@ -74,9 +121,13 @@ export function Checkout() {
     if (
       !form.nombre.trim() ||
       !form.telefono.trim() ||
-      (delivery === "envio" && (!form.direccion.trim() || !form.comuna.trim()))
+      (delivery === "envio" && (!form.calle.trim() || !form.numero.trim() || !form.comuna.trim()))
     ) {
       setError("Completa los datos sin dejar campos en blanco.");
+      return;
+    }
+    if (delivery === "envio" && !/^\d+$/.test(form.numero.trim())) {
+      setError("El número de la calle debe ser un número entero.");
       return;
     }
 
@@ -135,9 +186,11 @@ export function Checkout() {
         nombreCliente: form.nombre.trim(),
         correoCliente: form.correo.trim(),
         tipoEntrega: delivery,
+        calleEntrega: delivery === "envio" ? form.calle.trim() : null,
+        numeroCalle: delivery === "envio" ? Number(form.numero) : null,
         direccionEntrega:
           delivery === "envio"
-            ? [form.direccion.trim(), form.comuna.trim(), form.region.trim()]
+            ? [`${form.calle.trim()} ${form.numero.trim()}`, form.comuna.trim(), form.region.trim()]
                 .filter(Boolean)
                 .join(", ")
             : null,
@@ -160,6 +213,7 @@ export function Checkout() {
 
       try {
         db.setCart([]);
+        sessionStorage.removeItem("levelup_checkout_draft");
       } catch (storageError) {
         setNotice(
           `Pedido creado, pero no se pudo vaciar el carrito local: ${storageError.message}`,
@@ -167,8 +221,11 @@ export function Checkout() {
       }
       navigate("/compra-exitosa/" + encodeURIComponent(orderId));
     } catch (requestError) {
+      const responseData = requestError.response?.data;
       setError(
-        requestError.response?.data?.message ||
+        responseData?.error ||
+          responseData?.message ||
+          (Array.isArray(responseData?.errors) ? responseData.errors.join(" ") : "") ||
           requestError.message ||
           "No se pudo crear el pedido.",
       );
@@ -190,7 +247,7 @@ export function Checkout() {
         eyebrow="CARRITO / ENTREGA / CONFIRMACIÓN"
         title="Ya casi es tuyo."
       >
-        Completa los datos de entrega. Este pago es una simulación.
+        Completa los datos de entrega.
       </PageTitle>
 
       {loading ? (
@@ -208,7 +265,14 @@ export function Checkout() {
           </button>
         </>
       ) : (
-        <form onSubmit={submit} className="checkout-grid">
+        <form
+          onSubmit={submit}
+          onChange={(event) => {
+            const values = Object.fromEntries(new FormData(event.currentTarget));
+            sessionStorage.setItem("levelup_checkout_draft", JSON.stringify(values));
+          }}
+          className="checkout-grid"
+        >
           <div className="panel">
             <h2>01. Tus datos</h2>
             {!user && (
@@ -221,7 +285,7 @@ export function Checkout() {
               <Field
                 label="Nombre completo"
                 name="nombre"
-                defaultValue={user?.nombre}
+                defaultValue={draft.nombre ?? user?.nombre}
                 minLength={3}
                 autoComplete="name"
               />
@@ -229,7 +293,7 @@ export function Checkout() {
                 label="Correo electrónico"
                 name="correo"
                 type="email"
-                defaultValue={user?.correo}
+                defaultValue={draft.correo ?? user?.correo}
                 autoComplete="email"
               />
               <Field
@@ -237,7 +301,7 @@ export function Checkout() {
                 name="telefono"
                 type="tel"
                 pattern="[+0-9 ()-]{8,18}"
-                defaultValue={user?.telefono}
+                defaultValue={draft.telefono ?? user?.telefono}
                 autoComplete="tel"
               />
             </div>
@@ -267,17 +331,14 @@ export function Checkout() {
             {delivery === "envio" ? (
               <div className="form-grid">
                 <Field
-                  label="Dirección y número"
-                  name="direccion"
-                  defaultValue={user?.direccion}
+                  label="Calle"
+                  name="calle"
+                  defaultValue={draft.calle ?? user?.direccion?.replace(/\s+\d+$/, "")}
                   autoComplete="street-address"
                 />
-                <Field label="Comuna" name="comuna" defaultValue={user?.comuna} />
-                <Field
-                  label="Región"
-                  name="region"
-                  defaultValue="Metropolitana"
-                />
+                <Field label="Número" name="numero" type="number" min="1" step="1" inputMode="numeric" defaultValue={draft.numero} required />
+                <label className="field">Región<select className="form-select" name="region" value={selectedRegion || draft.region || ""} onChange={(e) => setSelectedRegion(e.target.value)} required><option value="">Selecciona una región</option>{regions.map((region) => <option key={region.codigo} value={region.codigo}>{region.nombre}</option>)}</select></label>
+                <label className="field">Comuna<select className="form-select" name="comuna" defaultValue={draft.comuna || ""} required disabled={!selectedRegion && !draft.region}><option value="">Selecciona una comuna</option>{communes.map((commune) => <option key={commune.codigo} value={commune.nombre}>{commune.nombre}</option>)}</select></label>
               </div>
             ) : (
               <>
@@ -341,7 +402,6 @@ export function Checkout() {
             <button className="btn btn-lime w-100" disabled={busy}>
               {busy ? "Procesando…" : "Confirmar compra simulada"} &rarr;
             </button>
-            <small>No se solicitarán tarjetas ni se realizarán cobros.</small>
           </aside>
         </form>
       )}

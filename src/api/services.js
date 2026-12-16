@@ -286,4 +286,8 @@ export const tournamentService = {
     const { data } = await api.get(`/torneos/${id}/partidas`);
     return data;
   },
+  updateMatch: async (partidaId, payload) => {
+    const { data } = await api.patch(`/torneos/partidas/${partidaId}`, payload);
+    return data;
+  },
 };

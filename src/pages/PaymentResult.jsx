@@ -37,6 +37,8 @@ function normalizeOrder(order) {
       nombre: order.nombreCliente ?? order.customer?.nombre ?? "",
       correo: order.correoCliente ?? order.customer?.correo ?? "",
       direccion: order.direccionEntrega ?? order.customer?.direccion ?? "",
+      calle: order.calleEntrega ?? order.customer?.calle ?? "",
+      numero: order.numeroCalle ?? order.customer?.numero ?? "",
       comuna: order.customer?.comuna ?? "",
       region: order.customer?.region ?? "",
     },
@@ -73,7 +75,8 @@ export function Receipt({ order: rawOrder }) {
             ? `Retiro en ${order.pickupBranch.name} · ${order.pickupBranch.address}`
             : "Retiro en cafetería"
           : [
-              order.customer.direccion,
+              order.customer.calle || order.customer.direccion,
+              order.customer.numero,
               order.customer.comuna,
               order.customer.region,
             ]
@@ -102,7 +105,7 @@ export function Receipt({ order: rawOrder }) {
       </div>
       <p>Entrega: {money(order.shipping)}</p>
       <h3>Total: {money(order.total)}</h3>
-      <p>Estado: {order.status} · Sin validez tributaria</p>
+      <p>Estado: {order.status}</p>
       <button
         className="btn btn-outline-light no-print"
         onClick={() => window.print()}

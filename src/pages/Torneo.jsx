@@ -115,6 +115,14 @@ export function Torneo() {
     }
   };
 
+  const markWinner = async (match, winner) => {
+    try {
+      await tournamentService.updateMatch(match.id, { ganador: winner, estado: "FINALIZADA" });
+      setMatches(await tournamentService.matches(id));
+      setNotice(`Ganador marcado: ${winner}`);
+    } catch (e) { setError(e.response?.data?.error || e.message); }
+  };
+
   return (
     <main className="container section tournament-detail">
       <Link to="/eventos" className="tournament-back">← Volver a eventos</Link>
@@ -238,6 +246,7 @@ export function Torneo() {
                       <div className="fixture-vs">VS</div>
                       <div className="fixture-player"><span className="fixture-avatar">{m.jugadorDos?.slice(0, 1) || "?"}</span><strong>{m.jugadorDos || "Por definir"}</strong><span className="fixture-score">{m.puntajeDos ?? "-"}</span></div>
                       <span className="fixture-result">{m.estado}</span>
+                      {m.estado !== "FINALIZADA" && m.jugadorUno !== "Por definir" && m.jugadorDos !== "Por definir" && <div className="fixture-winner-actions"><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorUno)}>Gana {m.jugadorUno}</button><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorDos)}>Gana {m.jugadorDos}</button></div>}
                     </div>
                   ))}
                 </div>

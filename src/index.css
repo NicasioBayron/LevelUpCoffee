@@ -10,6 +10,16 @@
   --bs-body-color: var(--cream);
   --bs-border-color: var(--line);
 }
+
+.form-select option {
+  background: #121811;
+  color: var(--cream);
+}
+
+.form-control[type="file"] {
+  color: var(--cream);
+  padding-block: 8px;
+}
 * {
   box-sizing: border-box;
 }
@@ -188,6 +198,14 @@ header {
 }
 .btn-outline-light {
   border-color: #68705f;
+  color: var(--cream);
+  background: transparent;
+}
+.btn-outline-light:hover,
+.btn-outline-light:focus {
+  color: #101810;
+  background: var(--lime);
+  border-color: var(--lime);
 }
 .hero {
   position: relative;
