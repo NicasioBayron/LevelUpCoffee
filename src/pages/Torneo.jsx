@@ -12,9 +12,11 @@ export function Torneo() {
   const [tournament, setTournament] = useState(null);
   const [participants, setParticipants] = useState([]);
   const [matches, setMatches] = useState([]);
+  const [classification, setClassification] = useState([]);
   const [section, setSection] = useState("info");
   const [error, setError] = useState("");
   const [registered, setRegistered] = useState(false);
+  const isMarioKart = tournament?.juego?.toLowerCase() === "mario kart";
 
   useEffect(() => {
     tournamentService
@@ -30,6 +32,7 @@ export function Torneo() {
           estado: data.estado || data.status,
           premio: data.premio || "Premio sorpresa",
           modalidad: data.modalidad || "LIGUILLA",
+          jornadas: data.jornadas || data.numeroJornadas || 1,
         });
       })
       .catch(() => {
@@ -58,7 +61,8 @@ export function Torneo() {
       setParticipants(items);
       const current = user?.id == null ? null : items.find((item) => String(item.usuarioId) === String(user.id));
       setRegistered(Boolean(current));
-      return tournamentService.matches(id).then(setMatches);
+      return Promise.all([tournamentService.matches(id), tournamentService.classification(id)])
+        .then(([nextMatches, nextClassification]) => { setMatches(nextMatches); setClassification(nextClassification); });
     }).catch(() => {});
     refreshTournamentState();
     const refreshTimer = window.setInterval(refreshTournamentState, 5000);
@@ -117,8 +121,21 @@ export function Torneo() {
   const markWinner = async (match, winner) => {
     try {
       await tournamentService.updateMatch(match.id, { ganador: winner, estado: "FINALIZADA" });
-      setMatches(await tournamentService.matches(id));
+      const updatedMatches = await tournamentService.matches(id);
+      setMatches(updatedMatches);
       setNotice(`Ganador marcado: ${winner}`);
+    } catch (e) { setError(e.response?.data?.error || e.message); }
+  };
+
+  const saveClassification = async () => {
+    try {
+      const rows = participants.map((participant, index) => {
+        const current = classification.find((row) => String(row.usuarioId) === String(participant.usuarioId) || row.nombreJugador === participant.nombreJugador);
+        return { usuarioId: participant.usuarioId, nombreJugador: participant.nombreJugador, puesto: Number(current?.puesto || index + 1) };
+      });
+      const saved = await tournamentService.saveClassification(id, rows);
+      setClassification(saved);
+      setNotice("Clasificación de Mario Kart actualizada.");
     } catch (e) { setError(e.response?.data?.error || e.message); }
   };
 
@@ -160,6 +177,7 @@ export function Torneo() {
           <span>🏆 Premio</span>
           <h3>{tournament.premio}</h3>
         </article>
+        {tournament.modalidad === "LIGUILLA" && <article className="tournament-info-card"><span>🗓️ Jornadas</span><h3>{tournament.jornadas || 1}</h3></article>}
       </section>
 
       <section className="tournament-sections">
@@ -206,21 +224,24 @@ export function Torneo() {
           {section === "fixture" && tournament.modalidad === "LIGUILLA" && (
             <div className="fixture-section">
               <h2>Tabla de clasificación</h2>
-              <p className="fixture-subtitle">La clasificación se actualiza con los resultados de cada enfrentamiento.</p>
+              <p className="fixture-subtitle">Cada victoria suma 3 puntos y cada derrota suma 0. La tabla se actualiza automáticamente.</p>
               <div className="standings-table-wrap">
                 <table className="standings-table">
                   <thead><tr><th>#</th><th>Jugador</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>PTS</th></tr></thead>
-                  <tbody>{participants.map((participant, index) => {
+                  <tbody>{[...participants].sort((a, b) => {
+                    const points = (name) => matches.filter((match) => match.estado === "FINALIZADA" && match.ganador === name).length * 3;
+                    return points(b.nombreJugador) - points(a.nombreJugador) || a.nombreJugador.localeCompare(b.nombreJugador);
+                  }).map((participant, index) => {
                     const name = participant.nombreJugador;
-                    const games = matches.filter((match) => match.jugadorUno === name || match.jugadorDos === name);
-                    const wins = matches.filter((match) => match.ganador === name).length;
+                    const games = matches.filter((match) => match.estado === "FINALIZADA" && (match.jugadorUno === name || match.jugadorDos === name));
+                    const wins = games.filter((match) => match.ganador === name).length;
                     const draws = games.filter((match) => match.estado === "EMPATE").length;
-                    return <tr key={participant.id}><td>{index + 1}</td><td><strong>{name}</strong></td><td>{games.length}</td><td>{wins}</td><td>{draws}</td><td>{Math.max(games.length - wins - draws, 0)}</td><td><strong>{wins * 3 + draws}</strong></td></tr>;
+                    return <tr key={participant.id}><td>{index + 1}</td><td><strong>{name}</strong></td><td>{games.length}</td><td>{wins}</td><td>{draws}</td><td>{Math.max(games.length - wins - draws, 0)}</td><td><strong>{wins * 3}</strong></td></tr>;
                   })}</tbody>
                 </table>
               </div>
               <h2 className="mt-4">Enfrentamientos</h2>
-              {matches.map((m) => <div className="fixture-match" key={m.id}><div className="fixture-player"><strong>{m.jugadorUno}</strong><span className="fixture-score">{m.puntajeUno ?? "-"}</span></div><div className="fixture-vs">VS</div><div className="fixture-player"><strong>{m.jugadorDos}</strong><span className="fixture-score">{m.puntajeDos ?? "-"}</span></div><span className="fixture-result">{m.estado}</span></div>)}
+              {Object.entries(matches.reduce((groups, match) => { const round = match.ronda || "Jornada 1"; (groups[round] ||= []).push(match); return groups; }, {})).map(([round, roundMatches]) => <div className="fixture-round" key={round}><div className="fixture-round-heading"><h3>{round}</h3><span>{roundMatches.length} enfrentamientos</span></div>{roundMatches.map((m) => <div className="fixture-match" key={m.id}><div className="fixture-player"><strong>{m.jugadorUno}</strong><span className="fixture-score">{m.puntajeUno ?? "-"}</span></div><div className="fixture-vs">VS</div><div className="fixture-player"><strong>{m.jugadorDos}</strong><span className="fixture-score">{m.puntajeDos ?? "-"}</span></div><span className="fixture-result">{m.estado}</span>{isAdmin && m.estado !== "FINALIZADA" && <div className="fixture-winner-actions"><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorUno)}>Gana {m.jugadorUno}</button><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorDos)}>Gana {m.jugadorDos}</button></div>}</div>)}</div>)}
               {!matches.length && <p className="muted">No hay enfrentamientos generados aún.</p>}
             </div>
           )}
@@ -245,7 +266,7 @@ export function Torneo() {
                       <div className="fixture-vs">VS</div>
                       <div className="fixture-player"><span className="fixture-avatar">🎮</span><strong>{m.jugadorDos || "Por definir"}</strong><span className="fixture-score">{m.puntajeDos ?? "-"}</span></div>
                       <span className="fixture-result">{m.estado}</span>
-                      {m.estado !== "FINALIZADA" && m.jugadorUno !== "Por definir" && m.jugadorDos !== "Por definir" && <div className="fixture-winner-actions"><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorUno)}>Gana {m.jugadorUno}</button><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorDos)}>Gana {m.jugadorDos}</button></div>}
+                      {isAdmin && m.estado !== "FINALIZADA" && m.jugadorUno !== "Por definir" && m.jugadorDos !== "Por definir" && <div className="fixture-winner-actions"><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorUno)}>Gana {m.jugadorUno}</button><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorDos)}>Gana {m.jugadorDos}</button></div>}
                     </div>
                   ))}
                 </div>

@@ -25,6 +25,7 @@ const INITIAL_FORM = {
   game: "",
   mode: "LIGUILLA",
   maxParticipants: 8,
+  jornadas: 1,
   date: "",
   image: "valorant.png",
   prize: "",
@@ -127,9 +128,13 @@ export function Admin() {
     if (!Number.isInteger(maxParticipants) || maxParticipants < 2 || maxParticipants > 32) {
       return setError("El máximo de jugadores debe ser un número entero entre 2 y 32.");
     }
+    const jornadas = Number(form.jornadas);
+    if (form.mode === "LIGUILLA" && (!Number.isInteger(jornadas) || jornadas < 1 || jornadas > 32)) {
+      return setError("Las jornadas deben ser un número entero entre 1 y 32.");
+    }
 
     try {
-      const payload = { ...form, title: form.title.trim(), game: form.game.trim(), prize: form.prize.trim(), maxParticipants };
+      const payload = { ...form, title: form.title.trim(), game: form.game.trim(), prize: form.prize.trim(), maxParticipants, jornadas: form.mode === "LIGUILLA" ? jornadas : 1 };
       if (editingTournament) await tournamentService.update(editingTournament.id, payload);
       else await tournamentService.create(payload);
       setForm(INITIAL_FORM);
@@ -463,6 +468,12 @@ function TournamentForm({ value, onChange, onCreate, onImage, editing, onCancel 
             required
           />
         </label>
+
+        {value.mode === "LIGUILLA" && <label className="field">
+          Número de jornadas:
+          <small>Cuántas fechas tendrá la liguilla. Se mostrarán como Jornada 1, Jornada 2, etc.</small>
+          <input className="form-control" type="number" min="1" max="32" value={value.jornadas} onChange={(e) => set("jornadas", e.target.value)} required />
+        </label>}
 
         <label className="field">
           Portada / imagen:  

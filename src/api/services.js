@@ -256,6 +256,7 @@ export const tournamentService = {
       image: item.image ?? item.imagen,
       date: item.date ?? item.fecha,
       maxParticipants: item.maxParticipants ?? item.maxParticipantes,
+      jornadas: item.jornadas ?? item.numeroJornadas ?? 1,
       registered: item.registered ?? item.inscripciones?.length ?? 0,
       status: item.status ?? item.estado,
     }));
@@ -291,6 +292,14 @@ export const tournamentService = {
   },
   matches: async (id) => {
     const { data } = await api.get(`/torneos/${id}/partidas`);
+    return data;
+  },
+  classification: async (id) => {
+    const { data } = await api.get(`/torneos/${id}/clasificacion`);
+    return data;
+  },
+  saveClassification: async (id, rows) => {
+    const { data } = await api.put(`/torneos/${id}/clasificacion`, rows);
     return data;
   },
   updateMatch: async (partidaId, payload) => {
