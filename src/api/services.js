@@ -268,8 +268,15 @@ export const tournamentService = {
     const { data } = await api.post("/torneos", payload);
     return data;
   },
+  update: async (id, payload) => {
+    const { data } = await api.put(`/torneos/${id}`, payload);
+    return data;
+  },
   delete: async (id) => {
     await api.delete(`/torneos/${id}`);
+  },
+  reset: async (id) => {
+    await api.post(`/torneos/${id}/reiniciar`);
   },
   register: async (id, payload) => {
     const { data } = await api.post(`/torneos/${id}/inscripciones`, payload);

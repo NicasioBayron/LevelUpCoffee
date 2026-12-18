@@ -58,8 +58,7 @@ export function Torneo() {
       setParticipants(items);
       const current = user?.id == null ? null : items.find((item) => String(item.usuarioId) === String(user.id));
       setRegistered(Boolean(current));
-      if (isAdmin) return tournamentService.matches(id).then(setMatches);
-      return null;
+      return tournamentService.matches(id).then(setMatches);
     }).catch(() => {});
     refreshTournamentState();
     const refreshTimer = window.setInterval(refreshTournamentState, 5000);
@@ -173,11 +172,11 @@ export function Torneo() {
               <button className={section === "participants" ? "active" : ""} onClick={() => setSection("participants")}>
                 Participantes
               </button>
-              <button className={section === "fixture" ? "active" : ""} onClick={() => setSection("fixture")}>
-                {tournament.modalidad === "LIGUILLA" ? "Liguilla" : "Fixture"}
-              </button>
             </>
           )}
+          <button className={section === "fixture" ? "active" : ""} onClick={() => setSection("fixture")}>
+            {tournament.modalidad === "LIGUILLA" ? "Liguilla" : "Fixture"}
+          </button>
         </div>
 
         <div className="tournament-tab-content">
@@ -204,7 +203,7 @@ export function Torneo() {
             </div>
           )}
 
-          {isAdmin && section === "fixture" && tournament.modalidad === "LIGUILLA" && (
+          {section === "fixture" && tournament.modalidad === "LIGUILLA" && (
             <div className="fixture-section">
               <h2>Tabla de clasificación</h2>
               <p className="fixture-subtitle">La clasificación se actualiza con los resultados de cada enfrentamiento.</p>
@@ -226,7 +225,7 @@ export function Torneo() {
             </div>
           )}
 
-          {isAdmin && section === "fixture" && tournament.modalidad === "ELIMINACION" && (
+          {section === "fixture" && tournament.modalidad === "ELIMINACION" && (
             <div className="fixture-section">
               <h2>Fixture del campeonato</h2>
               <p className="fixture-subtitle">Cuadro de eliminación directa actualizado con los participantes inscritos.</p>
@@ -242,9 +241,9 @@ export function Torneo() {
                   </div>
                   {roundMatches.map((m) => (
                     <div className={`fixture-match ${m.jugadorUno === "Por definir" || m.jugadorDos === "Por definir" ? "fixture-pending" : ""}`} key={m.id}>
-                      <div className="fixture-player"><span className="fixture-avatar">{m.jugadorUno?.slice(0, 1) || "?"}</span><strong>{m.jugadorUno || "Por definir"}</strong><span className="fixture-score">{m.puntajeUno ?? "-"}</span></div>
+                      <div className="fixture-player"><span className="fixture-avatar">🎮</span><strong>{m.jugadorUno || "Por definir"}</strong><span className="fixture-score">{m.puntajeUno ?? "-"}</span></div>
                       <div className="fixture-vs">VS</div>
-                      <div className="fixture-player"><span className="fixture-avatar">{m.jugadorDos?.slice(0, 1) || "?"}</span><strong>{m.jugadorDos || "Por definir"}</strong><span className="fixture-score">{m.puntajeDos ?? "-"}</span></div>
+                      <div className="fixture-player"><span className="fixture-avatar">🎮</span><strong>{m.jugadorDos || "Por definir"}</strong><span className="fixture-score">{m.puntajeDos ?? "-"}</span></div>
                       <span className="fixture-result">{m.estado}</span>
                       {m.estado !== "FINALIZADA" && m.jugadorUno !== "Por definir" && m.jugadorDos !== "Por definir" && <div className="fixture-winner-actions"><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorUno)}>Gana {m.jugadorUno}</button><button type="button" className="btn btn-sm btn-outline-light" onClick={() => markWinner(m, m.jugadorDos)}>Gana {m.jugadorDos}</button></div>}
                     </div>

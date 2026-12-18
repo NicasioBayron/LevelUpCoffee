@@ -27,6 +27,7 @@ const INITIAL_FORM = {
   maxParticipants: 8,
   date: "",
   image: "valorant.png",
+  prize: "",
 };
 
 const INITIAL_DATA = {
@@ -47,6 +48,7 @@ export function Admin() {
   const [productForm, setProductForm] = useState({ nombre: "", categoriaId: 1, precio: "", descripcion: "", stock: 0, descuento: 0, tipo: "juego", imagen: "" });
   const [categories, setCategories] = useState([]);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [editingTournament, setEditingTournament] = useState(null);
 
   const isAdmin = user?.rol === "ADMIN" || user?.role === "admin";
 
@@ -117,7 +119,7 @@ export function Admin() {
     }
   };
 
-  const handleCreateTournament = async () => {
+  const handleSaveTournament = async () => {
     const maxParticipants = Number(form.maxParticipants);
     if (!form.title.trim() || !form.game.trim() || !form.date || !form.image) {
       return setError("Completa todos los campos del torneo.");
@@ -127,9 +129,13 @@ export function Admin() {
     }
 
     try {
-      await tournamentService.create({ ...form, title: form.title.trim(), game: form.game.trim(), maxParticipants });
+      const payload = { ...form, title: form.title.trim(), game: form.game.trim(), prize: form.prize.trim(), maxParticipants };
+      if (editingTournament) await tournamentService.update(editingTournament.id, payload);
+      else await tournamentService.create(payload);
       setForm(INITIAL_FORM);
-      setNotice("Torneo creado y publicado en Comunidad.");
+      setEditingTournament(null);
+      await load();
+      setNotice(editingTournament ? "Torneo actualizado." : "Torneo creado y publicado en Comunidad.");
     } catch (e) {
       setError(e.response?.data?.error || e.message);
     }
@@ -153,6 +159,17 @@ export function Admin() {
     }
   };
 
+  const handleResetTournament = async (tournament) => {
+    if (!window.confirm(`¿Reiniciar "${tournament.title}" desde la primera ronda? Se borrarán los resultados.`)) return;
+    try {
+      await tournamentService.reset(tournament.id);
+      await load();
+      setNotice("Torneo reiniciado desde la primera ronda.");
+    } catch (e) {
+      setError(e.response?.data?.error || e.message);
+    }
+  };
+
   const handleProductImage = (file) => {
     if (!file) return;
     const reader = new FileReader();
@@ -167,6 +184,7 @@ export function Admin() {
       if (!payload.nombre.trim()) throw new Error("El nombre es obligatorio.");
       if (!Number.isFinite(payload.precio) || payload.precio <= 1000) throw new Error("El precio debe ser mayor que $1.000.");
       if (!Number.isInteger(payload.stock) || payload.stock < 1 || payload.stock > 100) throw new Error("El stock debe estar entre 1 y 100 unidades.");
+      if (!Number.isFinite(payload.descuento) || payload.descuento < 0 || payload.descuento > 90) throw new Error("El descuento debe estar entre 0% y 90%.");
       if (editingProduct) await productService.update(editingProduct.id, payload);
       else await productService.create(payload);
       setEditingProduct(null);
@@ -174,6 +192,17 @@ export function Admin() {
       await load();
       setNotice(editingProduct ? "Producto actualizado." : "Producto creado.");
     } catch (e) { setError(e.response?.data?.error || e.message); }
+  };
+
+  const handleDeleteProduct = async (product) => {
+    if (!window.confirm(`¿Eliminar el producto "${product.nombre}"?`)) return;
+    try {
+      await productService.delete(product.id);
+      await load();
+      setNotice("Producto eliminado.");
+    } catch (e) {
+      setError(e.response?.data?.error || e.message);
+    }
   };
 
   const currentTabLabel = TABS.find((x) => x[0] === tab)?.[1];
@@ -210,14 +239,16 @@ export function Admin() {
             <>
               <ProductForm value={productForm} categories={categories} editing={editingProduct} onChange={setProductForm} onImage={handleProductImage} onSubmit={handleProductSubmit} onCancel={() => { setEditingProduct(null); setProductForm({ nombre: "", categoriaId: 1, precio: "", descripcion: "", stock: 0, descuento: 0, tipo: "juego", imagen: "" }); }} />
               <h2 className="mt-4">Productos</h2>
-              {data.products.map((item) => <article className="panel mb-3" key={item.id}><strong>{item.nombre}</strong><p>{money(price(item))} · stock {item.stock}</p><button className="btn btn-outline-light" type="button" onClick={() => { setEditingProduct(item); setProductForm({ ...item, categoriaId: item.categoriaId || item.categoria?.id || 1 }); }}>Editar producto</button></article>)}
+              {data.products.map((item) => <article className="panel mb-3" key={item.id}><strong>{item.nombre}</strong><p>{money(price(item))} · stock {item.stock}</p><button className="btn btn-outline-light" type="button" onClick={() => { setEditingProduct(item); setProductForm({ ...item, categoriaId: item.categoriaId || item.categoria?.id || 1 }); }}>Editar producto</button><button className="btn btn-danger ms-2" type="button" onClick={() => handleDeleteProduct(item)}>Eliminar producto</button></article>)}
             </>
           ) : tab === "tournaments" ? (
             <TournamentForm
               value={form}
               onChange={setForm}
-              onCreate={handleCreateTournament}
+              onCreate={handleSaveTournament}
               onImage={handleTournamentImage}
+              editing={editingTournament}
+              onCancel={() => { setEditingTournament(null); setForm(INITIAL_FORM); }}
             />
           ) : (
             <>
@@ -239,6 +270,9 @@ export function Admin() {
                       <strong>{item.nombre}</strong>
                       <p>
                         {item.correo} &middot; {item.rol}
+                      </p>
+                      <p className="muted">
+                        Dirección: {item.direccion || "No registrada"} · Comuna: {item.comuna || "No registrada"}
                       </p>
                     </>
                   )}
@@ -329,7 +363,7 @@ export function Admin() {
               {!currentItems.length && <p className="muted">Sin registros.</p>}
             </>
           )}
-          {tab === "tournaments" && <section className="mt-4"><h2>Torneos existentes</h2>{data.tournaments.map((tournament) => <article className="panel mb-3" key={tournament.id}><strong>{tournament.title}</strong><p>{tournament.game} · {tournament.date}</p><button className="btn btn-outline-light" type="button" onClick={() => handleDeleteTournament(tournament)}>Eliminar torneo</button></article>)}{!data.tournaments.length && <p className="muted">No hay torneos creados.</p>}</section>}
+          {tab === "tournaments" && <section className="mt-4"><h2>Torneos existentes</h2>{data.tournaments.map((tournament) => <article className="panel mb-3" key={tournament.id}><strong>{tournament.title}</strong><p>{tournament.game} · {tournament.date}</p><p className="muted">Premio: {tournament.prize || tournament.premio || "Sin premio definido"}</p><button className="btn btn-outline-light" type="button" onClick={() => { setEditingTournament(tournament); setForm({ title: tournament.title || "", game: tournament.game || "", mode: tournament.mode || tournament.modalidad || "LIGUILLA", maxParticipants: tournament.maxParticipants || 8, date: tournament.date || "", image: tournament.image || tournament.imagen || "valorant.png", prize: tournament.prize || tournament.premio || "" }); }}>Editar torneo</button><button className="btn btn-warning ms-2" type="button" onClick={() => handleResetTournament(tournament)}>Reiniciar fixture</button><button className="btn btn-danger ms-2" type="button" onClick={() => handleDeleteTournament(tournament)}>Eliminar torneo</button></article>)}{!data.tournaments.length && <p className="muted">No hay torneos creados.</p>}</section>}
         </section>
       </div>
     </main>
@@ -345,7 +379,7 @@ function ProductForm({ value, categories, editing, onChange, onImage, onSubmit, 
       <label className="field">Categoría<select className="form-select" value={value.categoriaId} onChange={(e) => set("categoriaId", e.target.value)}>{categories.map((category) => <option key={category.id} value={category.id}>{category.nombre}</option>)}</select></label>
       <label className="field">Precio<input className="form-control" type="number" min="1001" step="1" value={value.precio} onChange={(e) => set("precio", e.target.value)} required /></label>
       <label className="field">Stock<input className="form-control" type="number" min="1" max="100" step="1" value={value.stock} onChange={(e) => set("stock", e.target.value)} required /></label>
-      <label className="field">Descuento (%)<input className="form-control" type="number" min="0" max="100" value={value.descuento} onChange={(e) => set("descuento", e.target.value)} /></label>
+      <label className="field">Descuento (%)<input className="form-control" type="number" min="0" max="90" value={value.descuento} onChange={(e) => set("descuento", e.target.value)} /></label>
       <label className="field">Tipo<select className="form-select" value={value.tipo} onChange={(e) => set("tipo", e.target.value)}><option value="juego">Juego</option><option value="cafe">Café</option></select></label>
       <label className="field">Descripción<textarea className="form-control" value={value.descripcion || ""} onChange={(e) => set("descripcion", e.target.value)} /></label>
       <label className="field">Imagen<input className="form-control" type="file" accept="image/*" onChange={(e) => onImage(e.target.files[0])} /><small>También puedes conservar la imagen actual al editar.</small></label>
@@ -354,7 +388,7 @@ function ProductForm({ value, categories, editing, onChange, onImage, onSubmit, 
   </form>;
 }
 
-function TournamentForm({ value, onChange, onCreate, onImage }) {
+function TournamentForm({ value, onChange, onCreate, onImage, editing, onCancel }) {
   const set = (key, next) => onChange({ ...value, [key]: next });
 
   return (
@@ -443,9 +477,16 @@ function TournamentForm({ value, onChange, onCreate, onImage }) {
           />
           <input className="form-control mt-2" type="file" accept="image/*" onChange={(e) => onImage(e.target.files[0])} />
         </label>
+
+        <label className="field">
+          Premio:
+          <small>Texto que verán los participantes, por ejemplo: Gift card de $50.000.</small>
+          <input className="form-control" value={value.prize} onChange={(e) => set("prize", e.target.value)} required />
+        </label>
       </div>
 
-      <button className="btn btn-lime mt-3">Crear torneo</button>
+      <button className="btn btn-lime mt-3">{editing ? "Guardar cambios" : "Crear torneo"}</button>
+      {editing && <button type="button" className="btn btn-outline-light mt-3 ms-2" onClick={onCancel}>Cancelar</button>}
     </form>
   );
 }

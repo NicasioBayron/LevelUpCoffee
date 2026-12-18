@@ -10,14 +10,15 @@ export function Contact() {
 
   async function submit(e) {
     e.preventDefault();
+    const form = e.currentTarget;
     try {
-      const f = Object.fromEntries(new FormData(e.currentTarget));
+      const f = Object.fromEntries(new FormData(form));
       if (f.nombre.trim().length < 3 || f.mensaje.trim().length < 10)
         throw Error(
           "Escribe tu nombre y un mensaje de al menos 10 caracteres.",
         );
       await communityService.crearMensaje({ ...f, usuarioId: user?.id || null });
-      e.currentTarget.reset();
+      form.reset();
       setError("");
       setNotice("Mensaje enviado. ¡Gracias por contactarnos!");
     } catch (err) {

@@ -400,7 +400,7 @@ export function Checkout() {
               <b>{money(subtotal + shipping)}</b>
             </p>
             <button className="btn btn-lime w-100" disabled={busy}>
-              {busy ? "Procesando…" : "Confirmar compra simulada"} &rarr;
+              {busy ? "Procesando…" : "Confirmar compra"} &rarr;
             </button>
           </aside>
         </form>
